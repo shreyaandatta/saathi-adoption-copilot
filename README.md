@@ -48,6 +48,13 @@ uvicorn backend.app:app --reload
 
 Then pick a customer and try: *"I have some money just sitting there, what can I do?"* → say **yes** → confirm with demo OTP **1234**.
 
+### Run the tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests -q
+```
+
 ### Optional: turn on the Claude layer
 
 Saathi runs fully without any API key using grounded template replies. To enable the natural-language / vernacular re-voicing:
@@ -83,6 +90,7 @@ saathi/
 ├── backend/          FastAPI app + agent, rules, journey, llm, store
 ├── frontend/         single-page chat UI
 ├── data/             mock customers + products (the "all the data")
+├── tests/            rules, journey and consent-gate tests
 ├── docs/             architecture notes + idea deck
 └── requirements.txt
 ```

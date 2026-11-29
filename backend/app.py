@@ -69,4 +69,7 @@ def chat(body: ChatIn) -> dict:
 
 @app.post("/api/confirm")
 def confirm(body: ConfirmIn) -> dict:
-    return agent.confirm(body.action, body.otp)
+    try:
+        return agent.confirm(store, body.customer_id, body.action, body.otp)
+    except KeyError:
+        raise HTTPException(404, "unknown customer")

@@ -13,6 +13,8 @@ natural-language re-voicing is the optional Claude layer in llm.py.
 
 from __future__ import annotations
 
+import re
+
 from . import journey, llm, rules
 from .store import Store
 
@@ -27,8 +29,13 @@ EXPLORE = {"idle", "sitting", "what can i do", "options", "suggest", "kya karu",
 GREET = {"hi", "hello", "hey", "namaste", "namaskar"}
 
 
+DECLINE = {"no", "nope", "nahi", "nahin", "mat", "don't", "dont", "do not", "not now",
+           "cancel", "stop", "later", "changed my mind", "never mind"}
+
+
 def _has(text: str, words: set[str]) -> bool:
-    return any(w in text for w in words)
+    """Whole-word match. Plain substrings would see "han" in "change" and "ok" in "book"."""
+    return any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text) for w in words)
 
 
 def _explain_and_offer(customer: dict, product: dict) -> dict:
@@ -44,7 +51,13 @@ def _explain_and_offer(customer: dict, product: dict) -> dict:
 
 def handle(store: Store, cid: str, message: str, pending: str | None = None) -> dict:
     customer = store.customer(cid)
-    text = message.lower().strip()
+    text = message.lower().replace("\u2019", "'").strip()
+
+    # 0) A refusal always wins over a yes: "no, don't do it" must never stage an action.
+    if pending and _has(text, DECLINE):
+        return {"reply": llm.rephrase(
+            "No problem, I haven't set anything up. Ask me whenever you like.",
+            customer["language"]), "proposal": None, "pending": None}
 
     # 1) The customer is confirming a suggestion we already made.
     if _has(text, CONFIRM) and pending:
@@ -85,8 +98,16 @@ def handle(store: Store, cid: str, message: str, pending: str | None = None) -> 
             "proposal": None, "pending": None}
 
 
-def confirm(action: dict | None, otp: str) -> dict:
-    """Execute a staged action (passed back by the client) once the OTP matches."""
+def confirm(store: Store, cid: str, action: dict | None, otp: str) -> dict:
+    """Execute a staged action once the OTP matches.
+
+    The client carries the staged action, so nothing in it is trusted: only the
+    product code is read, and eligibility and every amount are derived again here.
+    """
+    customer = store.customer(cid)
     if not action:
         return {"ok": False, "message": "There's nothing waiting to be confirmed."}
-    return journey.execute(action, otp)
+    product = store.product(str(action.get("product_code", "")))
+    if not product or not rules.is_eligible(customer, product):
+        return {"ok": False, "message": "That product isn't available for this customer."}
+    return journey.execute(journey.stage_action(customer, product), otp)
