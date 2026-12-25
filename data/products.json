@@ -5,9 +5,17 @@
     "category": "deposit",
     "annual_rate": 0.068,
     "min_amount": 10000,
+    "max_amount": 1000000,
     "default_tenure_years": 2,
+    "min_years": 1,
+    "max_years": 10,
     "eligibility": { "min_savings_balance": 25000 },
-    "one_liner": "Lock idle savings for a fixed term and earn more than a savings account."
+    "one_liner": {
+      "en": "A Fixed Deposit locks money you don't need right now for a fixed time, and pays more than a savings account.",
+      "hinglish": "Fixed Deposit mein aap woh paisa rakhte hain jo abhi nahi chahiye. Savings account se zyada byaaj milta hai.",
+      "hi": "फिक्स्ड डिपॉज़िट में आप वह पैसा रखते हैं जिसकी अभी ज़रूरत नहीं है। इस पर बचत खाते से ज़्यादा ब्याज मिलता है।"
+    },
+    "facts": "The interest rate is fixed when you book. Money can usually be taken out early, but the bank may reduce the interest. Bank deposits are insured by DICGC up to a legal limit per depositor per bank. FD interest is taxable."
   },
   {
     "code": "SIP",
@@ -15,9 +23,17 @@
     "category": "investment",
     "assumed_return": 0.10,
     "min_amount": 500,
+    "max_amount": 100000,
     "default_tenure_years": 5,
+    "min_years": 1,
+    "max_years": 30,
     "eligibility": { "min_monthly_surplus": 1000, "min_age": 18, "max_age": 60 },
-    "one_liner": "Invest a small fixed amount every month and let it grow over time."
+    "one_liner": {
+      "en": "A SIP invests a small fixed amount in a mutual fund every month, so savings build up bit by bit.",
+      "hinglish": "SIP mein har mahine ek chhoti, tay rakam mutual fund mein lagti hai. Bachat dheere dheere badhti hai.",
+      "hi": "एसआईपी में हर महीने एक छोटी, तय रकम म्यूचुअल फंड में लगती है। बचत धीरे-धीरे बढ़ती है।"
+    },
+    "facts": "A SIP buys mutual fund units every month. The value goes up and down with the market and can fall below what was invested. Returns are never guaranteed. A SIP can usually be paused or stopped. It is not a bank deposit and has no deposit insurance."
   },
   {
     "code": "TERM",
@@ -25,7 +41,14 @@
     "category": "insurance",
     "monthly_premium_per_lakh": 45,
     "default_cover": 2500000,
+    "min_amount": 500000,
+    "max_amount": 10000000,
     "eligibility": { "min_age": 18, "max_age": 55, "requires_no_existing_term": true },
-    "one_liner": "Low-cost cover that protects your family's income if something happens to you."
+    "one_liner": {
+      "en": "Term insurance pays your family a large amount if you die during the policy, for a small monthly premium.",
+      "hinglish": "Term insurance mein agar aapko kuch ho jaye, to parivaar ko badi rakam milti hai. Premium har mahine chhota hota hai.",
+      "hi": "टर्म इंश्योरेंस में अगर आपको कुछ हो जाए, तो परिवार को बड़ी रकम मिलती है। प्रीमियम हर महीने छोटा होता है।"
+    },
+    "facts": "Term insurance pays only if the insured person dies while the policy is active. If they survive the term, nothing is paid back. The final premium depends on age, health and the insurer's checks. Hiding health details can lead to a refused claim."
   }
 ]

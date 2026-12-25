@@ -2,13 +2,16 @@
   {
     "id": "C001",
     "name": "Ramesh Kumar",
-    "language": "hi",
+    "language": "hinglish",
     "age": 41,
     "occupation": "Kirana shopkeeper",
     "savings_balance": 42000,
     "avg_monthly_surplus": 3500,
     "has_salary_credit": false,
-    "holdings": ["savings", "upi"],
+    "holdings": [
+      "savings",
+      "upi"
+    ],
     "has_term_insurance": false
   },
   {
@@ -20,7 +23,11 @@
     "savings_balance": 18000,
     "avg_monthly_surplus": 9000,
     "has_salary_credit": true,
-    "holdings": ["savings", "upi", "debit_card"],
+    "holdings": [
+      "savings",
+      "upi",
+      "debit_card"
+    ],
     "has_term_insurance": false
   },
   {
@@ -32,7 +39,9 @@
     "savings_balance": 8000,
     "avg_monthly_surplus": 1200,
     "has_salary_credit": false,
-    "holdings": ["savings"],
+    "holdings": [
+      "savings"
+    ],
     "has_term_insurance": true
   }
 ]

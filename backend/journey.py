@@ -1,6 +1,6 @@
 """Illustrations, staged actions and the consent gate.
 
-Every number a customer sees is computed here by deterministic formulas — the
+Every number a customer sees is computed here by deterministic formulas: the
 language model is never the source of a figure. Anything that moves money is
 returned as a *staged* action and can only be executed after an explicit OTP
 confirmation (the consent gate).
@@ -8,16 +8,14 @@ confirmation (the consent gate).
 
 from __future__ import annotations
 
+import hmac
 import uuid
 
+from .texts import rupees, say
+
 DEMO_OTP = "1234"  # fixed for the demo; a real build would send a one-time code
+MAX_OTP_TRIES = 3
 
-
-def rupees(n: float) -> str:
-    return "₹" + f"{round(n):,}"
-
-
-# ---- illustrations (clearly marked as illustrative, never guarantees) -----
 
 def fd_maturity(principal: float, rate: float, years: int) -> float:
     return principal * (1 + rate) ** years
@@ -33,71 +31,67 @@ def term_premium(cover: float, per_lakh: float) -> float:
     return (cover / 100000) * per_lakh
 
 
-def build_illustration(customer: dict, product: dict) -> dict:
-    """Return {amount, summary, illustration} for a product + this customer."""
-    cat = product["category"]
-    if cat == "deposit":
-        principal = float(customer["savings_balance"])
-        years = product["default_tenure_years"]
-        maturity = fd_maturity(principal, product["annual_rate"], years)
-        return {
-            "amount": principal,
-            "summary": f"Fixed Deposit of {rupees(principal)} for {years} years",
-            "illustration": (
-                f"At about {product['annual_rate']*100:.1f}% a year, {rupees(principal)} "
-                f"could grow to roughly {rupees(maturity)} in {years} years. "
-                "Illustrative only, not a guarantee."
+def build_offer(customer: dict, product: dict, terms: dict, lang: str) -> dict:
+    """Everything the UI needs to show one product on these terms."""
+    amount, years = terms["amount"], terms["years"]
+    offer = {**terms, "name": product["name"], "category": product["category"], "series": []}
+    if product["category"] == "deposit":
+        rate = product["annual_rate"]
+        values = [fd_maturity(amount, rate, y) for y in range(years + 1)]
+        invested = [amount] * (years + 1)
+        offer |= {
+            "rate": f"{rate * 100:.1f}%",
+            "pays": amount,
+            "result": round(values[-1]),
+            "summary": say("fd_summary", lang, amount=rupees(amount), years=years),
+            "illustration": say(
+                "fd_illustration", lang, amount=rupees(amount), years=years,
+                rate=f"{rate * 100:.1f}", result=rupees(values[-1]),
+                left=rupees(customer["savings_balance"] - amount),
             ),
         }
-    if cat == "investment":
-        monthly = max(product["min_amount"], round(customer["avg_monthly_surplus"] * 0.15 / 100) * 100)
-        years = product["default_tenure_years"]
-        fv = sip_future_value(monthly, product["assumed_return"], years)
-        invested = monthly * years * 12
-        return {
-            "amount": monthly,
-            "summary": f"SIP of {rupees(monthly)} every month for {years} years",
-            "illustration": (
-                f"Putting in {rupees(monthly)} a month, you would invest {rupees(invested)} over "
-                f"{years} years. At an assumed {product['assumed_return']*100:.0f}% return that could "
-                f"be around {rupees(fv)}. Markets vary — this is illustrative, not a promise."
+    elif product["category"] == "investment":
+        rate = product["assumed_return"]
+        values = [0.0] + [sip_future_value(amount, rate, y) for y in range(1, years + 1)]
+        invested = [amount * 12 * y for y in range(years + 1)]
+        offer |= {
+            "rate": f"{rate * 100:.0f}%",
+            "pays": amount,
+            "result": round(values[-1]),
+            "summary": say("sip_summary", lang, amount=rupees(amount), years=years),
+            "illustration": say(
+                "sip_illustration", lang, amount=rupees(amount), years=years,
+                rate=f"{rate * 100:.0f}", invested=rupees(invested[-1]), result=rupees(values[-1]),
             ),
         }
-    if cat == "insurance":
-        cover = float(product["default_cover"])
-        premium = term_premium(cover, product["monthly_premium_per_lakh"])
-        return {
-            "amount": premium,
-            "summary": f"Term cover of {rupees(cover)}",
-            "illustration": (
-                f"About {rupees(premium)} a month gives your family {rupees(cover)} of cover. "
-                "Final premium depends on the insurer's underwriting."
+    else:
+        premium = term_premium(amount, product["monthly_premium_per_lakh"])
+        values = invested = []
+        offer |= {
+            "rate": None,
+            "pays": round(premium),
+            "result": amount,
+            "summary": say("term_summary", lang, amount=rupees(amount)),
+            "illustration": say(
+                "term_illustration", lang, premium=rupees(premium), amount=rupees(amount)
             ),
         }
-    return {"amount": 0, "summary": product["name"], "illustration": ""}
+    offer["series"] = [
+        {"year": y, "invested": round(i), "value": round(v)}
+        for y, (i, v) in enumerate(zip(invested, values))
+    ]
+    return offer
 
 
-def stage_action(customer: dict, product: dict) -> dict:
-    """Create an action that is ready to run but blocked on consent."""
-    ill = build_illustration(customer, product)
-    return {
-        "id": "ACT-" + uuid.uuid4().hex[:8].upper(),
-        "product_code": product["code"],
-        "product_name": product["name"],
-        "amount": ill["amount"],
-        "summary": ill["summary"],
-        "needs_consent": True,
-        "otp_hint": DEMO_OTP,
-    }
+def stage_action(terms: dict) -> dict:
+    """An action that is ready to run but blocked on consent."""
+    return {**terms, "id": "ACT-" + uuid.uuid4().hex[:8].upper(), "tries": 0}
 
 
-def execute(action: dict, otp: str) -> dict:
-    """Run a staged action once the OTP matches. Returns a booking result."""
-    if otp.strip() != DEMO_OTP:
-        return {"ok": False, "message": "That OTP didn't match. Please try again."}
-    ref = "SB" + uuid.uuid4().hex[:10].upper()
-    return {
-        "ok": True,
-        "reference": ref,
-        "message": f"Done. Your {action['product_name']} is set up (ref {ref}).",
-    }
+def otp_matches(otp: str) -> bool:
+    return hmac.compare_digest(otp.strip().encode(), DEMO_OTP.encode())
+
+
+def execute(action: dict) -> str:
+    """Run an action whose consent was already checked. Returns the booking reference."""
+    return "SB" + uuid.uuid4().hex[:10].upper()

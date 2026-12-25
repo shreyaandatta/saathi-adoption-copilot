@@ -1,59 +1,47 @@
 # Architecture
 
-Saathi is deliberately split so that the language model is never the source of a
-fact or a product decision. Each layer has one job.
+The language model is never the source of a figure, a product decision or a booking.
 
-## Request flow
+## One message
 
 ```
-1. Customer speaks/types   →  "I have money just sitting there, what can I do?"
-2. agent.handle()          →  detects intent, reads customer context
-3. rules.next_best_action  →  bank's engine says what's eligible + most useful
-4. journey.build_illustration → deterministic numbers (FD/SIP/term)
-5. llm.rephrase (optional) →  re-voices the reply in the customer's language
-6. agent offers to set it up; customer says "yes"
-7. journey.stage_action    →  a staged action, blocked on consent
-8. /api/confirm + OTP      →  journey.execute runs it; audit log written
+browser ── signed state + message ──▶ security.py   size, origin, headers
+                                      limits.py     request limit per visitor
+                                      session.py    signature and age of the state
+                                          │
+                                      nlu.py        understood for certain? ──yes──┐
+                                          │ no                                     │
+                                      limits.py     reserve a call, or basic mode  │
+                                      llm.py        Gemini: intent + fields        │
+                                          ▼                                        ▼
+                                      agent.py ──▶ rules.py    eligible? on what terms?
+                                               ──▶ journey.py  figures, staged action
+                                               ──▶ texts.py    wording in three languages
+browser ◀── reply, offer, steps, new signed state
 ```
 
-Steps 2, 5 and 6 are where the model helps (planning + language). Steps 3, 4, 7
-and 8 are deterministic code and the bank's rules — on purpose.
+A yes turns the open offer into a staged action. `/api/confirm` checks the OTP, runs the rules again and books.
 
-## Components
+## Why it is built this way
 
-| File | Responsibility | Trusted with money/products? |
-|------|----------------|------------------------------|
-| `agent.py` | Conversation orchestration, intent, planning | No |
-| `llm.py` | Optional Claude re-voicing (language only) | No |
-| `rules.py` | Eligibility + suitability (source of truth) | Decides eligibility only |
-| `journey.py` | Illustrations, staged actions, consent gate | Computes numbers, gates execution |
-| `store.py` | Mock bank data, session state, audit log | Holds data |
-| `app.py` | HTTP API + serves the UI | — |
-
-## Guardrails (built in, not bolted on)
-
-- **Education, not advice** — the model explains and illustrates; suitability comes
-  from `rules.py`. This keeps it clear of investment-advice / mis-selling exposure.
-- **Grounded numbers** — every figure comes from `journey.py` formulas, never the model.
-- **Consent gate** — money-moving actions are staged and require an OTP (`journey.execute`).
-- **Audit trail** — every inbound message, staged action, consent event and execution
-  is logged per customer (`store.log`), ready for compliance review.
+- **Parser first.** Suggestion buttons and everyday phrases have one meaning, so they need no model. The parser says
+  when it is unsure, and only then is a call spent.
+- **Fixed wording for the journey.** Sentences with figures, consent or refusals come from `texts.py`. They can be
+  reviewed, and they are the same with or without a key.
+- **One structured call.** Gemini fills a JSON schema. The output is checked field by field, and anything odd becomes
+  "unclear".
+- **Signed state in the browser.** Serverless instances share no memory. The HMAC signature lets the server trust
+  what comes back without storing conversations.
+- **Counters in Postgres.** Shared by all instances. Each limit is a row per time window, updated only while below its
+  cap, all in one transaction that rolls back if any cap is full.
 
 ## API
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET | `/` | Chat UI |
-| GET | `/api/customers` | List demo customers |
-| GET | `/api/customer/{id}` | Full customer profile |
-| POST | `/api/chat` | `{customer_id, message}` → `{reply, proposal?}` |
-| POST | `/api/confirm` | `{customer_id, otp}` → booking result |
-| GET | `/api/audit/{id}` | Audit trail for a customer |
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/api/customers` | | Demo customers, and whether Gemini is on |
+| POST | `/api/session` | `customer_id`, `lang?` | Opening message and state |
+| POST | `/api/chat` | `state`, `message`, `history?`, `lang` | Reply, and an `offer` or `proposal` |
+| POST | `/api/confirm` | `state`, `otp`, `lang` | `ok`, and a `reference` |
 
-## What a production build changes
-
-- Mock JSON → the bank's real account APIs and product-rules engine
-- Template/Claude text → full vernacular **voice** in and out (Bhashini / Sarvam)
-- The mock `stage_action` → a journey executor over real app deep-links
-- Fixed demo OTP → real OTP / biometric consent
-- In-memory audit → the bank's system of record
+Every reply has `steps`, which fill the "Behind the reply" panel. `409` means the state expired, `429` too many requests.

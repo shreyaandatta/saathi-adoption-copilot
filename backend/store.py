@@ -1,11 +1,6 @@
-"""In-memory data store (read-only).
+"""Mock bank data (read-only), loaded from JSON.
 
-Loads the mock customers and products from JSON. Kept deliberately stateless so
-it works unchanged on a serverless platform like Vercel: there is no per-request
-session memory here. The small amount of conversation state (which suggestion is
-pending, which action is staged) is carried by the client and passed back in,
-and the audit trail is assembled client-side. In a real deployment these read
-from the bank's systems.
+In a real deployment these reads go to the bank's systems.
 """
 
 from __future__ import annotations

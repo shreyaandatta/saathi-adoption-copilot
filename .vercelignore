@@ -1,0 +1,9 @@
+.env
+.env.*
+.venv
+.claude
+.github
+.pytest_cache
+tests
+docs
+requirements-dev.txt
